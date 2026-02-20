@@ -33,7 +33,7 @@ function ChatHeaderComponent({
   return (
     <div
       ref={wrapperRef}
-      className="border-b border-primary-200 px-4 h-12 flex items-center bg-surface gap-2"
+      className="border-b border-primary-200 px-4 h-[calc(3rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] flex items-center bg-surface gap-2"
     >
       {showSidebarButton ? (
         <Button

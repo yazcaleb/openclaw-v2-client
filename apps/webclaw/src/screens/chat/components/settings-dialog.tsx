@@ -17,6 +17,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { useChatSettings } from '@/hooks/use-chat-settings'
+import { usePwaInstall } from '@/hooks/use-pwa-install'
 import { Button } from '@/components/ui/button'
 
 type SettingsSectionProps = {
@@ -76,6 +77,7 @@ export function SettingsDialog({
   onRetryConnection,
 }: SettingsDialogProps) {
   const { settings, updateSettings } = useChatSettings()
+  const { canInstall, install, isInstalled } = usePwaInstall()
   const themeOptions = [
     { value: 'system', label: 'System', icon: ComputerIcon },
     { value: 'light', label: 'Light', icon: Sun01Icon },
@@ -235,6 +237,21 @@ export function SettingsDialog({
 
           <SettingsSection title="About">
             <div className="text-sm text-primary-800">WebClaw (beta)</div>
+            {canInstall ? (
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void install()
+                  }}
+                >
+                  Install App
+                </Button>
+              </div>
+            ) : isInstalled ? (
+              <div className="text-xs text-primary-600">App installed</div>
+            ) : null}
             <div className="flex gap-4 pt-2">
               <a
                 href="https://webclaw.dev/"

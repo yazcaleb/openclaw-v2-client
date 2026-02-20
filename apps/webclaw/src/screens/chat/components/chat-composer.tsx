@@ -163,7 +163,7 @@ function ChatComposerComponent({
 
   return (
     <div
-      className="mx-auto w-full max-w-full px-5 sm:max-w-[768px] sm:min-w-[400px] relative pb-3"
+      className="mx-auto w-full max-w-full px-5 sm:max-w-[768px] relative pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
       ref={wrapperRef}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}

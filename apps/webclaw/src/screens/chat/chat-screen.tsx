@@ -545,6 +545,13 @@ export function ChatScreen({
     })
   }, [queryClient])
 
+  const handleCloseSidebar = useCallback(() => {
+    if (!isMobile) return
+    setChatUiState(queryClient, function close(state) {
+      return { ...state, isSidebarCollapsed: true }
+    })
+  }, [isMobile, queryClient])
+
   const historyLoading = historyQuery.isLoading || isRedirecting
   const showGatewayNotice =
     (gatewayConnectionState === 'error' ||
@@ -672,6 +679,14 @@ export function ChatScreen({
       >
         {hideUi ? null : isMobile ? (
           <>
+            {!isSidebarCollapsed ? (
+              <button
+                type="button"
+                className="fixed inset-0 z-40 bg-ink/20"
+                aria-label="Close sidebar"
+                onClick={handleCloseSidebar}
+              />
+            ) : null}
             <div
               className={cn(
                 'fixed inset-y-0 left-0 z-50 w-[300px] transition-transform duration-200',
