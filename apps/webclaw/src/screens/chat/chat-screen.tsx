@@ -45,6 +45,7 @@ import type { AttachmentFile } from '@/components/attachment-button'
 import type { ChatComposerHelpers } from './components/chat-composer'
 import { useExport } from '@/hooks/use-export'
 import { useChatSettings } from '@/hooks/use-chat-settings'
+import { useNetworkStatus } from '@/hooks/use-network-status'
 import { cn } from '@/lib/utils'
 
 type ChatScreenProps = {
@@ -77,6 +78,7 @@ export function ChatScreen({
     () => hasPendingSend() || hasPendingGeneration(),
   )
   const { settings } = useChatSettings()
+  const { isOnline } = useNetworkStatus()
   const pendingRunIdsRef = useRef(new Set<string>())
   const pendingRunTimersRef = useRef(new Map<string, number>())
   const { isMobile } = useChatMobile(queryClient)
@@ -127,9 +129,10 @@ export function ChatScreen({
     queryKey: ['gateway', 'status'],
     queryFn: fetchGatewayStatus,
     retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchOnMount: 'always',
+    refetchInterval: isOnline ? 30_000 : false,
   })
   const gatewayStatusMountRef = useRef(Date.now())
   const gatewayStatusError =
@@ -138,10 +141,25 @@ export function ChatScreen({
       : gatewayStatusQuery.data && !gatewayStatusQuery.data.ok
         ? gatewayStatusQuery.data.error || 'Gateway unavailable'
         : null
+  const gatewayConnectionState: 'checking' | 'connected' | 'error' | 'offline' | 'reconnecting' =
+    !isOnline
+      ? 'offline'
+      : gatewayStatusQuery.isFetching
+        ? gatewayStatusQuery.data?.ok
+          ? 'reconnecting'
+          : 'checking'
+        : gatewayStatusError
+          ? 'error'
+          : 'connected'
   const gatewayError = gatewayStatusError ?? sessionsError ?? historyError
   const handleGatewayRefetch = useCallback(() => {
     void gatewayStatusQuery.refetch()
   }, [gatewayStatusQuery])
+
+  useEffect(() => {
+    if (!isOnline) return
+    handleGatewayRefetch()
+  }, [handleGatewayRefetch, isOnline])
   const isSidebarCollapsed = uiQuery.data.isSidebarCollapsed
   const handleActiveSessionDelete = useCallback(() => {
     setIsRedirecting(true)
@@ -451,10 +469,12 @@ export function ChatScreen({
   }, [queryClient])
 
   const historyLoading = historyQuery.isLoading || isRedirecting
-  const showGatewayDown = Boolean(gatewayStatusError)
   const showGatewayNotice =
-    showGatewayDown &&
-    gatewayStatusQuery.errorUpdatedAt > gatewayStatusMountRef.current
+    (gatewayConnectionState === 'error' ||
+      gatewayConnectionState === 'offline' ||
+      gatewayConnectionState === 'reconnecting') &&
+    (gatewayStatusQuery.errorUpdatedAt > gatewayStatusMountRef.current ||
+      gatewayConnectionState === 'offline')
   const redirectToConnect = shouldRedirectToConnect({
     isRedirecting,
     shouldRedirectToNew,
@@ -470,7 +490,7 @@ export function ChatScreen({
     if (!gatewayError) return null
     return (
       <GatewayStatusMessage
-        state="error"
+        state={gatewayConnectionState}
         error={gatewayError}
         onRetry={handleGatewayRefetch}
       />
@@ -555,6 +575,9 @@ export function ChatScreen({
       onToggleCollapse={handleToggleSidebarCollapse}
       onSelectSession={handleSelectSession}
       onActiveSessionDelete={handleActiveSessionDelete}
+      gatewayConnectionState={gatewayConnectionState}
+      gatewayConnectionError={gatewayStatusError}
+      onRetryGatewayConnection={handleGatewayRefetch}
     />
   )
 

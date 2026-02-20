@@ -62,12 +62,18 @@ type SettingsDialogProps = {
   onClose: () => void
   onCopySessionsDir: () => void
   onCopyStorePath: () => void
+  connectionState?: 'checking' | 'connected' | 'error' | 'offline' | 'reconnecting'
+  connectionError?: string | null
+  onRetryConnection?: () => void
 }
 
 export function SettingsDialog({
   open,
   onOpenChange,
   onClose,
+  connectionState = 'checking',
+  connectionError,
+  onRetryConnection,
 }: SettingsDialogProps) {
   const { settings, updateSettings } = useChatSettings()
   const themeOptions = [
@@ -80,6 +86,25 @@ export function SettingsDialog({
     { value: 'medium', label: 'Medium' },
     { value: 'high', label: 'High' },
   ] as const
+
+  const connectionStyles = {
+    checking: { text: 'text-primary-600', dot: 'bg-primary-400' },
+    reconnecting: { text: 'text-primary-700', dot: 'bg-primary-500' },
+    connected: { text: 'text-green-600', dot: 'bg-green-500' },
+    offline: { text: 'text-amber-700', dot: 'bg-amber-500' },
+    error: { text: 'text-red-600', dot: 'bg-red-500' },
+  } as const
+
+  const connectionLabels = {
+    checking: 'Checking',
+    reconnecting: 'Reconnecting',
+    connected: 'Connected',
+    offline: 'Offline',
+    error: 'Error',
+  } as const
+
+  const connectionStyle = connectionStyles[connectionState]
+  const connectionLabel = connectionLabels[connectionState]
   function applyTheme(theme: ThemeMode) {
     if (typeof document === 'undefined') return
     const root = document.documentElement
@@ -122,11 +147,23 @@ export function SettingsDialog({
 
           <SettingsSection title="Connection">
             <SettingsRow label="Status">
-              <span className="flex items-center gap-1.5 text-sm text-green-600">
-                <span className="size-2 rounded-full bg-green-500" />
-                Connected
+              <span
+                className={`flex items-center gap-1.5 text-sm ${connectionStyle.text}`}
+              >
+                <span className={`size-2 rounded-full ${connectionStyle.dot}`} />
+                {connectionLabel}
               </span>
             </SettingsRow>
+            {connectionError ? (
+              <div className="text-xs text-red-600 text-pretty">{connectionError}</div>
+            ) : null}
+            {onRetryConnection ? (
+              <div>
+                <Button variant="outline" size="sm" onClick={onRetryConnection}>
+                  Retry connection
+                </Button>
+              </div>
+            ) : null}
           </SettingsSection>
 
           <SettingsSection title="Appearance">

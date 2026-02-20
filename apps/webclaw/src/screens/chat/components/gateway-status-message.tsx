@@ -1,7 +1,7 @@
 import { MessageStatus } from './message-status'
 
 type GatewayStatusMessageProps = {
-  state: 'checking' | 'error'
+  state: 'checking' | 'error' | 'offline' | 'reconnecting'
   error?: string | null
   onRetry?: () => void
   className?: string
@@ -14,12 +14,23 @@ export function GatewayStatusMessage({
   className,
 }: GatewayStatusMessageProps) {
   const isChecking = state === 'checking'
+  const isOffline = state === 'offline'
+  const isReconnecting = state === 'reconnecting'
+
   const title = isChecking
     ? 'Checking gateway connection...'
-    : 'OpenClaw gateway is unreachable'
+    : isOffline
+      ? 'You are offline'
+      : isReconnecting
+        ? 'Reconnecting to OpenClaw gateway...'
+        : 'OpenClaw gateway is unreachable'
   const description = isChecking
     ? 'This dashboard needs access to the OpenClaw gateway configured by your server environment variables.'
-    : ''
+    : isOffline
+      ? 'Reconnect to the internet and we will retry the gateway connection automatically.'
+      : isReconnecting
+        ? 'We are attempting to restore the gateway connection.'
+        : ''
   return (
     <MessageStatus
       title={title}
@@ -37,8 +48,8 @@ export function GatewayStatusMessage({
         )
       }
       detail={isChecking ? null : error}
-      actionLabel={isChecking ? undefined : 'Retry'}
-      onAction={isChecking ? undefined : onRetry}
+      actionLabel={isChecking ? undefined : isReconnecting ? undefined : 'Retry'}
+      onAction={isChecking || isReconnecting ? undefined : onRetry}
       className={className}
     />
   )

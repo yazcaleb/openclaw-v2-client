@@ -16,6 +16,7 @@ import {
 import { dirname, resolve as pathResolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
+import { withRetry } from './gateway-retry'
 import type { KeyObject } from 'node:crypto'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -272,6 +273,25 @@ function getGatewayConfig() {
   return { url, token, password }
 }
 
+function isRetryableGatewayError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
+
+  if (
+    message.includes('missing gateway auth') ||
+    message.includes('unauthorized') ||
+    message.includes('forbidden') ||
+    message.includes('invalid token') ||
+    message.includes('invalid password') ||
+    message.includes('auth rejected') ||
+    message.includes('policy violation')
+  ) {
+    return false
+  }
+
+  return true
+}
+
 async function buildConnectParams(
   token: string,
   password: string,
@@ -403,9 +423,17 @@ function createGatewayClient(): GatewayClient {
   function handleClose(evt?: { code?: number; reason?: string }) {
     if (closed) return
     closed = true
+    connected = false
     if (evt?.code === 1008) {
       reportPairingRequired(
         typeof evt.reason === 'string' ? evt.reason : undefined,
+      )
+    }
+    if (onError) {
+      onError(
+        new Error(
+          `Gateway client closed${typeof evt?.code === 'number' ? ` (code ${evt.code})` : ''}`,
+        ),
       )
     }
     rejectAll(new Error('Gateway client closed'))
@@ -416,7 +444,10 @@ function createGatewayClient(): GatewayClient {
   ws.addEventListener('close', handleClose)
 
   async function connect() {
-    if (connected || closed) return
+    if (connected) return
+    if (closed) {
+      throw new Error('Gateway client closed')
+    }
     await wsOpen(ws)
     const connectId = randomUUID()
     const connectParams = await buildConnectParams(token, password)
@@ -434,10 +465,11 @@ function createGatewayClient(): GatewayClient {
     connected = true
   }
 
-  function sendReq<TPayload = unknown>(method: string, params?: unknown) {
+  async function sendReq<TPayload = unknown>(method: string, params?: unknown) {
     if (closed) {
       return Promise.reject(new Error('Gateway client closed'))
     }
+    await connect()
     const id = randomUUID()
     const req: GatewayFrame = {
       type: 'req',
@@ -497,17 +529,37 @@ export async function acquireGatewayClient(
     }
   }
 
-  const client = createGatewayClient()
-  if (options?.onEvent) client.setOnEvent(options.onEvent)
-  if (options?.onError) client.setOnError(options.onError)
-  await client.connect()
-  sharedGatewayClients.set(key, { key, refs: 1, client })
-  return {
-    client,
-    release: function release() {
-      releaseGatewayClient(key)
-    },
+  if (existing?.client.isClosed()) {
+    sharedGatewayClients.delete(key)
   }
+
+  let attemptError: unknown = null
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const client = createGatewayClient()
+    if (options?.onEvent) client.setOnEvent(options.onEvent)
+    if (options?.onError) client.setOnError(options.onError)
+
+    try {
+      await client.connect()
+      sharedGatewayClients.set(key, { key, refs: 1, client })
+      return {
+        client,
+        release: function release() {
+          releaseGatewayClient(key)
+        },
+      }
+    } catch (error) {
+      attemptError = error
+      client.close()
+      if (attempt >= 2 || !isRetryableGatewayError(error)) {
+        throw error instanceof Error ? error : new Error(String(error))
+      }
+    }
+  }
+
+  throw attemptError instanceof Error
+    ? attemptError
+    : new Error(String(attemptError))
 }
 
 function releaseGatewayClient(key: string) {
@@ -527,8 +579,17 @@ export async function gatewayRpcShared<TPayload = unknown>(
   if (key) {
     const entry = sharedGatewayClients.get(key)
     if (entry && !entry.client.isClosed()) {
-      await entry.client.connect()
-      return entry.client.sendReq<TPayload>(method, params)
+      try {
+        await entry.client.connect()
+        return await entry.client.sendReq<TPayload>(method, params)
+      } catch (error) {
+        if (entry.client.isClosed()) {
+          sharedGatewayClients.delete(key)
+        }
+        if (!isRetryableGatewayError(error)) {
+          throw error instanceof Error ? error : new Error(String(error))
+        }
+      }
     }
   }
   return gatewayRpc<TPayload>(method, params)
@@ -665,9 +726,14 @@ function createGatewayWaiter(): GatewayWaiter {
   return { waitForRes, handleMessage }
 }
 
-async function wsOpen(ws: WebSocket): Promise<void> {
+async function wsOpen(ws: WebSocket, timeoutMs = 10_000): Promise<void> {
   if (ws.readyState === ws.OPEN) return
   await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error(`WebSocket open timeout after ${timeoutMs}ms`))
+    }, timeoutMs)
+
     const onOpen = () => {
       cleanup()
       resolve()
@@ -677,6 +743,7 @@ async function wsOpen(ws: WebSocket): Promise<void> {
       reject(new Error(`WebSocket error: ${String((e as any)?.message ?? e)}`))
     }
     const cleanup = () => {
+      clearTimeout(timer)
       ws.removeEventListener('open', onOpen)
       ws.removeEventListener('error', onError)
     }
@@ -697,50 +764,60 @@ export async function gatewayRpc<TPayload = unknown>(
   method: string,
   params?: unknown,
 ): Promise<TPayload> {
-  const { url, token, password } = getGatewayConfig()
+  return withRetry(
+    async function runGatewayRpcOnce() {
+      const { url, token, password } = getGatewayConfig()
 
-  const ws = new WebSocket(url)
-  try {
-    await wsOpen(ws)
+      const ws = new WebSocket(url)
+      try {
+        await wsOpen(ws)
 
-    // 1) connect handshake (must be first request)
-    const connectId = randomUUID()
-    const connectParams = await buildConnectParams(token, password)
+        const connectId = randomUUID()
+        const connectParams = await buildConnectParams(token, password)
 
-    const connectReq: GatewayFrame = {
-      type: 'req',
-      id: connectId,
-      method: 'connect',
-      params: connectParams,
-    }
+        const connectReq: GatewayFrame = {
+          type: 'req',
+          id: connectId,
+          method: 'connect',
+          params: connectParams,
+        }
 
-    const requestId = randomUUID()
-    const req: GatewayFrame = {
-      type: 'req',
-      id: requestId,
-      method,
-      params,
-    }
+        const requestId = randomUUID()
+        const req: GatewayFrame = {
+          type: 'req',
+          id: requestId,
+          method,
+          params,
+        }
 
-    const waiter = createGatewayWaiter()
+        const waiter = createGatewayWaiter()
+        ws.addEventListener('message', waiter.handleMessage)
 
-    ws.addEventListener('message', waiter.handleMessage)
+        ws.send(JSON.stringify(connectReq))
+        await waiter.waitForRes(connectId)
 
-    ws.send(JSON.stringify(connectReq))
-    await waiter.waitForRes(connectId)
+        ws.send(JSON.stringify(req))
+        const payload = await waiter.waitForRes(requestId)
 
-    ws.send(JSON.stringify(req))
-    const payload = await waiter.waitForRes(requestId)
-
-    ws.removeEventListener('message', waiter.handleMessage)
-    return payload as TPayload
-  } finally {
-    try {
-      await wsClose(ws)
-    } catch {
-      // ignore
-    }
-  }
+        ws.removeEventListener('message', waiter.handleMessage)
+        return payload as TPayload
+      } finally {
+        try {
+          await wsClose(ws)
+        } catch {
+          // ignore
+        }
+      }
+    },
+    {
+      attempts: 3,
+      baseDelayMs: 500,
+      maxDelayMs: 2_000,
+      shouldRetry: function shouldRetry(error) {
+        return isRetryableGatewayError(error)
+      },
+    },
+  )
 }
 
 export async function gatewayConnectCheck(): Promise<void> {

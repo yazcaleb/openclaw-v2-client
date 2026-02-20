@@ -46,6 +46,7 @@ export function useChatStream({
   const streamSourceRef = useRef<EventSource | null>(null)
   const streamReconnectTimer = useRef<number | null>(null)
   const streamReconnectAttempt = useRef(0)
+  const streamLastEventIdRef = useRef('')
   const streamRunSeqRef = useRef(new Map<string, number>())
   const streamRunStateVersionRef = useRef(new Map<string, number>())
   const streamRunSourceRef = useRef(new Map<string, 'agent' | 'chat'>())
@@ -68,6 +69,7 @@ export function useChatStream({
     streamRunSourceRef.current.clear()
     streamSeenEventKeysRef.current.clear()
     streamSeenPayloadKeysRef.current.clear()
+    streamLastEventIdRef.current = ''
   }, [])
 
   useEffect(() => {
@@ -84,11 +86,17 @@ export function useChatStream({
       const streamSessionKey = resolvedSessionKey || sessionKeyForHistory
       if (streamSessionKey) params.set('sessionKey', streamSessionKey)
       if (activeFriendlyId) params.set('friendlyId', activeFriendlyId)
+      if (streamLastEventIdRef.current) {
+        params.set('lastEventId', streamLastEventIdRef.current)
+      }
       const source = new EventSource(`/api/stream?${params.toString()}`)
       streamSourceRef.current = source
 
       function handleStreamEvent(event: MessageEvent) {
         try {
+          if (event.lastEventId) {
+            streamLastEventIdRef.current = event.lastEventId
+          }
           const parsed = JSON.parse(String(event.data || '{}')) as {
             event?: string
             payload?: unknown
@@ -338,7 +346,10 @@ export function useChatStream({
           streamSourceRef.current = null
         }
         streamReconnectAttempt.current += 1
-        const backoff = Math.min(8000, 1000 * streamReconnectAttempt.current)
+        const backoff = Math.min(
+          15_000,
+          1_000 * 2 ** (streamReconnectAttempt.current - 1),
+        )
         streamReconnectTimer.current = window.setTimeout(() => {
           streamReconnectTimer.current = null
           startStream()

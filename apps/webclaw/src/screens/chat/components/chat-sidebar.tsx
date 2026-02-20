@@ -37,6 +37,14 @@ type ChatSidebarProps = {
   onToggleCollapse: () => void
   onSelectSession?: () => void
   onActiveSessionDelete?: () => void
+  gatewayConnectionState?:
+    | 'checking'
+    | 'connected'
+    | 'error'
+    | 'offline'
+    | 'reconnecting'
+  gatewayConnectionError?: string | null
+  onRetryGatewayConnection?: () => void
 }
 
 function ChatSidebarComponent({
@@ -48,6 +56,9 @@ function ChatSidebarComponent({
   onToggleCollapse,
   onSelectSession,
   onActiveSessionDelete,
+  gatewayConnectionState,
+  gatewayConnectionError,
+  onRetryGatewayConnection,
 }: ChatSidebarProps) {
   const {
     settingsOpen,
@@ -355,6 +366,9 @@ function ChatSidebarComponent({
         onClose={closeSettings}
         onCopySessionsDir={copySessionsDir}
         onCopyStorePath={copyStorePath}
+        connectionState={gatewayConnectionState}
+        connectionError={gatewayConnectionError}
+        onRetryConnection={onRetryGatewayConnection}
       />
 
       <SessionRenameDialog
@@ -402,6 +416,14 @@ function areSidebarPropsEqual(
   if (prevProps.activeFriendlyId !== nextProps.activeFriendlyId) return false
   if (prevProps.creatingSession !== nextProps.creatingSession) return false
   if (prevProps.isCollapsed !== nextProps.isCollapsed) return false
+  if (prevProps.gatewayConnectionState !== nextProps.gatewayConnectionState)
+    return false
+  if (prevProps.gatewayConnectionError !== nextProps.gatewayConnectionError)
+    return false
+  if (
+    prevProps.onRetryGatewayConnection !== nextProps.onRetryGatewayConnection
+  )
+    return false
   if (!areSessionsEqual(prevProps.sessions, nextProps.sessions)) return false
   return true
 }
