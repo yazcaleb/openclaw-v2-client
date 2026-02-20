@@ -9,6 +9,7 @@ import {
 } from '@/components/prompt-kit/chat-container'
 import { TypingIndicator } from '@/components/prompt-kit/typing-indicator'
 import { useChatSettings } from '@/hooks/use-chat-settings'
+import { cn } from '@/lib/utils'
 
 type ChatMessageListProps = {
   messages: Array<GatewayMessage>
@@ -105,6 +106,15 @@ function ChatMessageListComponent({
   // Pin the last user+assistant group without adding bottom padding.
   const groupStartIndex = typeof lastUserIndex === 'number' ? lastUserIndex : -1
   const hasGroup = pinToTop && groupStartIndex >= 0
+  const bodyClassName =
+    settings.messageWidth === 'wide'
+      ? 'sm:max-w-[960px]'
+      : settings.messageWidth === 'full'
+        ? 'sm:max-w-[1200px]'
+        : ''
+  const stackClassName =
+    settings.chatDensity === 'compact' ? 'space-y-4' : 'space-y-6'
+  const pinGroupGap = settings.chatDensity === 'compact' ? 16 : 24
 
   useLayoutEffect(() => {
     if (loading) return
@@ -136,8 +146,13 @@ function ChatMessageListComponent({
 
   return (
     // mt-2 is to fix the prompt-input cut off
-    <ChatContainerRoot className="flex-1 min-h-0 -mb-4">
-      <ChatContainerContent className="pt-6" style={contentStyle}>
+      <ChatContainerRoot className="flex-1 min-h-0 -mb-4">
+      <ChatContainerContent
+        className="pt-6"
+        bodyClassName={bodyClassName}
+        stackClassName={stackClassName}
+        style={contentStyle}
+      >
         {notice && noticePosition === 'start' ? notice : null}
         {empty && !notice ? (
           (emptyState ?? <div aria-hidden></div>)
@@ -166,11 +181,10 @@ function ChatMessageListComponent({
                   />
                 )
               })}
-            {/* // Keep the last exchange pinned without extra tail gap. // Account
-            for space-y-6 (24px) when pinning. */}
+            {/* Keep the last exchange pinned without extra tail gap. */}
             <div
-              className="flex flex-col space-y-6"
-              style={{ minHeight: `${Math.max(0, pinGroupMinHeight - 24)}px` }}
+              className={cn('flex flex-col', stackClassName)}
+              style={{ minHeight: `${Math.max(0, pinGroupMinHeight - pinGroupGap)}px` }}
             >
               {displayMessages
                 .slice(groupStartIndex)

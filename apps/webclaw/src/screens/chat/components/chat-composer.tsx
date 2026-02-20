@@ -17,6 +17,7 @@ import {
 } from '@/components/prompt-kit/prompt-input'
 import { Button } from '@/components/ui/button'
 import { AttachmentPreviewList } from '@/components/attachment-preview'
+import { useChatSettings } from '@/hooks/use-chat-settings'
 import { cn } from '@/lib/utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -39,6 +40,7 @@ function ChatComposerComponent({
   disabled,
   wrapperRef,
 }: ChatComposerProps) {
+  const { settings } = useChatSettings()
   const [attachments, setAttachments] = useState<Array<AttachmentFile>>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
   const [isDragActive, setIsDragActive] = useState(false)
@@ -189,6 +191,7 @@ function ChatComposerComponent({
             placeholder="Type a message…"
             inputRef={promptRef}
             onPaste={handlePaste}
+            submitOnEnter={settings.enterToSend}
           />
           <PromptInputActions className="justify-end px-3">
             <div className="flex items-center gap-2 min-h-8 flex-nowrap">

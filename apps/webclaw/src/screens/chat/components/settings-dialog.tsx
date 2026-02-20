@@ -6,7 +6,13 @@ import {
   Sun01Icon,
 } from '@hugeicons/core-free-icons'
 import type { PathsPayload } from '../types'
-import type { ThemeMode, ThinkingLevel } from '@/hooks/use-chat-settings'
+import type {
+  ChatDensity,
+  ChatTextSize,
+  MessageWidth,
+  ThemeMode,
+  ThinkingLevel,
+} from '@/hooks/use-chat-settings'
 import {
   DialogClose,
   DialogContent,
@@ -89,6 +95,20 @@ export function SettingsDialog({
     { value: 'low', label: 'Low' },
     { value: 'medium', label: 'Medium' },
     { value: 'high', label: 'High' },
+  ] as const
+  const densityOptions = [
+    { value: 'comfortable', label: 'Comfortable' },
+    { value: 'compact', label: 'Compact' },
+  ] as const
+  const widthOptions = [
+    { value: 'default', label: 'Default' },
+    { value: 'wide', label: 'Wide' },
+    { value: 'full', label: 'Full' },
+  ] as const
+  const textSizeOptions = [
+    { value: 'sm', label: 'Small' },
+    { value: 'md', label: 'Medium' },
+    { value: 'lg', label: 'Large' },
   ] as const
 
   const connectionStyles = {
@@ -221,6 +241,25 @@ export function SettingsDialog({
                 }
               />
             </SettingsRow>
+            <SettingsRow label="Show timestamps">
+              <Switch
+                checked={settings.showTimestamps}
+                onCheckedChange={(checked) =>
+                  updateSettings({ showTimestamps: checked })
+                }
+              />
+            </SettingsRow>
+            <SettingsRow
+              label="Enter sends message"
+              description="Use Shift+Enter for newline"
+            >
+              <Switch
+                checked={settings.enterToSend}
+                onCheckedChange={(checked) =>
+                  updateSettings({ enterToSend: checked })
+                }
+              />
+            </SettingsRow>
             <SettingsRow label="Thinking level">
               <Tabs
                 value={settings.thinkingLevel}
@@ -233,6 +272,63 @@ export function SettingsDialog({
                   className="gap-2 *:data-[slot=tab-indicator]:duration-0"
                 >
                   {thinkingOptions.map((option) => (
+                    <TabsTab key={option.value} value={option.value}>
+                      <span>{option.label}</span>
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </SettingsRow>
+            <SettingsRow label="Message spacing">
+              <Tabs
+                value={settings.chatDensity}
+                onValueChange={(value) => {
+                  updateSettings({ chatDensity: value as ChatDensity })
+                }}
+              >
+                <TabsList
+                  variant="default"
+                  className="gap-2 *:data-[slot=tab-indicator]:duration-0"
+                >
+                  {densityOptions.map((option) => (
+                    <TabsTab key={option.value} value={option.value}>
+                      <span>{option.label}</span>
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </SettingsRow>
+            <SettingsRow label="Message width">
+              <Tabs
+                value={settings.messageWidth}
+                onValueChange={(value) => {
+                  updateSettings({ messageWidth: value as MessageWidth })
+                }}
+              >
+                <TabsList
+                  variant="default"
+                  className="gap-2 *:data-[slot=tab-indicator]:duration-0"
+                >
+                  {widthOptions.map((option) => (
+                    <TabsTab key={option.value} value={option.value}>
+                      <span>{option.label}</span>
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </SettingsRow>
+            <SettingsRow label="Text size">
+              <Tabs
+                value={settings.chatTextSize}
+                onValueChange={(value) => {
+                  updateSettings({ chatTextSize: value as ChatTextSize })
+                }}
+              >
+                <TabsList
+                  variant="default"
+                  className="gap-2 *:data-[slot=tab-indicator]:duration-0"
+                >
+                  {textSizeOptions.map((option) => (
                     <TabsTab key={option.value} value={option.value}>
                       <span>{option.label}</span>
                     </TabsTab>

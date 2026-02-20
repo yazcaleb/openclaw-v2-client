@@ -17,6 +17,7 @@ type MessageActionsBarProps = {
   forceVisible?: boolean
   showRetry?: boolean
   onRetry?: () => void
+  showTimestamp?: boolean
 }
 
 export function MessageActionsBar({
@@ -26,6 +27,7 @@ export function MessageActionsBar({
   forceVisible = false,
   showRetry = false,
   onRetry,
+  showTimestamp = true,
 }: MessageActionsBarProps) {
   const [copied, setCopied] = useState(false)
 
@@ -76,7 +78,7 @@ export function MessageActionsBar({
           <TooltipContent side="top">Copy</TooltipContent>
         </TooltipRoot>
       </TooltipProvider>
-      <MessageTimestamp timestamp={timestamp} />
+      {showTimestamp ? <MessageTimestamp timestamp={timestamp} /> : null}
     </div>
   )
 }

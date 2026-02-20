@@ -21,6 +21,8 @@ export type ChatContainerRootProps = {
 export type ChatContainerContentProps = {
   children: React.ReactNode
   className?: string
+  bodyClassName?: string
+  stackClassName?: string
 } & React.HTMLAttributes<HTMLDivElement>
 
 export type ChatContainerScrollAnchorProps = {
@@ -50,8 +52,8 @@ function ChatContainerShell({
         ref={viewportRef}
         {...viewportProps}
       />
-      <div className="relative mx-auto w-full max-w-full px-5 sm:max-w-[768px] sm:min-w-[400px] ">
-        <div className="pointer-events-none absolute bottom-10 right-10 z-50">
+      <div className="relative mx-auto w-full max-w-full px-5 sm:max-w-[768px]">
+        <div className="pointer-events-none absolute bottom-[calc(2.5rem+env(safe-area-inset-bottom))] right-4 sm:right-10 z-50">
           <ScrollButton scrollRef={scrollRef} />
         </div>
       </div>
@@ -168,6 +170,8 @@ const MemoizedChatContainerRoot = React.memo(ChatContainerRoot)
 function ChatContainerContent({
   children,
   className,
+  bodyClassName,
+  stackClassName,
   ...props
 }: ChatContainerContentProps) {
   return (
@@ -175,8 +179,15 @@ function ChatContainerContent({
       className={cn('flex w-full flex-col min-h-full', className)}
       {...props}
     >
-      <div className="mx-auto w-full max-w-full px-5 sm:max-w-[768px] sm:min-w-[400px] flex flex-col flex-1 min-h-full">
-        <div className="flex flex-col space-y-6">{children}</div>
+      <div
+        className={cn(
+          'mx-auto w-full max-w-full px-5 sm:max-w-[768px] flex flex-col flex-1 min-h-full',
+          bodyClassName,
+        )}
+      >
+        <div className={cn('flex flex-col space-y-6', stackClassName)}>
+          {children}
+        </div>
       </div>
     </div>
   )

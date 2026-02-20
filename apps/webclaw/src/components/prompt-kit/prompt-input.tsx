@@ -172,6 +172,7 @@ function PromptInput({
 export type PromptInputTextareaProps = {
   disableAutosize?: boolean
   inputRef?: React.Ref<HTMLTextAreaElement>
+  submitOnEnter?: boolean
 } & React.ComponentProps<'textarea'>
 
 function PromptInputTextarea({
@@ -179,6 +180,7 @@ function PromptInputTextarea({
   onKeyDown,
   disableAutosize = false,
   inputRef,
+  submitOnEnter = true,
   ...props
 }: PromptInputTextareaProps) {
   const { value, setValue, maxHeight, textareaRef } = usePromptInputValue()
@@ -234,9 +236,14 @@ function PromptInputTextarea({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      onSubmit?.()
+    if (e.key === 'Enter') {
+      const shouldSubmit = submitOnEnter
+        ? !e.shiftKey
+        : (e.metaKey || e.ctrlKey) && !e.shiftKey
+      if (shouldSubmit) {
+        e.preventDefault()
+        onSubmit?.()
+      }
     }
     onKeyDown?.(e)
   }

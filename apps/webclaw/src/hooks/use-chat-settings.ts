@@ -4,11 +4,19 @@ import { persist } from 'zustand/middleware'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type ThinkingLevel = 'low' | 'medium' | 'high'
+export type ChatDensity = 'compact' | 'comfortable'
+export type MessageWidth = 'default' | 'wide' | 'full'
+export type ChatTextSize = 'sm' | 'md' | 'lg'
 
 export type ChatSettings = {
   showToolMessages: boolean
   showReasoningBlocks: boolean
+  showTimestamps: boolean
   thinkingLevel: ThinkingLevel
+  chatDensity: ChatDensity
+  messageWidth: MessageWidth
+  chatTextSize: ChatTextSize
+  enterToSend: boolean
   theme: ThemeMode
 }
 
@@ -23,7 +31,12 @@ export const useChatSettingsStore = create<ChatSettingsState>()(
       settings: {
         showToolMessages: true,
         showReasoningBlocks: true,
+        showTimestamps: true,
         thinkingLevel: 'medium',
+        chatDensity: 'comfortable',
+        messageWidth: 'default',
+        chatTextSize: 'md',
+        enterToSend: true,
         theme: 'system',
       },
       updateSettings: (updates) =>

@@ -267,6 +267,12 @@ function MessageItemComponent({
   const standaloneToolPart = isToolResult
     ? mapStandaloneToolResultToToolPart(message)
     : null
+  const textSizeClass =
+    settings.chatTextSize === 'sm'
+      ? 'text-sm'
+      : settings.chatTextSize === 'lg'
+        ? 'text-[17px] leading-7'
+        : 'text-[15px] leading-6'
 
   const assistantParts = Array.isArray(message.content) ? message.content : []
 
@@ -284,13 +290,16 @@ function MessageItemComponent({
     if (part.type === 'text') {
       const chunk = String(part.text ?? '')
       if (!chunk.trim()) return null
-      return (
-        <Message key={`text-${index}`}>
-          <MessageContent markdown className="text-primary-900 bg-transparent w-full">
-            {chunk}
-          </MessageContent>
-        </Message>
-      )
+        return (
+          <Message key={`text-${index}`}>
+            <MessageContent
+              markdown
+              className={cn('text-primary-900 bg-transparent w-full', textSizeClass)}
+            >
+              {chunk}
+            </MessageContent>
+          </Message>
+        )
     }
 
     if (!settings.showToolMessages) return null
@@ -337,6 +346,7 @@ function MessageItemComponent({
               markdown={false}
               className={cn(
                 'text-primary-900 bg-primary-100 px-4 py-2.5 max-w-[85%]',
+                textSizeClass,
                 status === 'error' && 'border border-red-300 bg-red-50',
               )}
             >
@@ -363,6 +373,7 @@ function MessageItemComponent({
           timestamp={timestamp}
           align="start"
           forceVisible={forceActionsVisible}
+          showTimestamp={settings.showTimestamps}
         />
       )}
 
@@ -372,6 +383,7 @@ function MessageItemComponent({
           timestamp={timestamp}
           align="end"
           forceVisible={forceActionsVisible}
+          showTimestamp={settings.showTimestamps}
           showRetry={isFailedUserMessage}
           onRetry={
             isFailedUserMessage && onRetry
