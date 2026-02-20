@@ -22,8 +22,11 @@ export function createOptimisticMessage(
   }> = []
 
   if (attachments && attachments.length > 0) {
+    let nonImageCount = 0
     for (const att of attachments) {
-      if (att.base64) {
+      if (!att.base64) continue
+
+      if (att.type === 'image') {
         content.push({
           type: 'image',
           source: {
@@ -32,7 +35,20 @@ export function createOptimisticMessage(
             data: att.base64,
           },
         })
+        continue
       }
+
+      nonImageCount += 1
+    }
+
+    if (nonImageCount > 0) {
+      content.push({
+        type: 'text',
+        text:
+          nonImageCount === 1
+            ? '[Attached 1 file]'
+            : `[Attached ${String(nonImageCount)} files]`,
+      })
     }
   }
 

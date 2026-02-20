@@ -5,13 +5,17 @@ import type { Ref } from 'react'
 
 import type { AttachmentFile } from '@/components/attachment-button'
 import {
+  AttachmentButton,
+  MAX_ATTACHMENTS,
+  buildAttachmentFile,
+} from '@/components/attachment-button'
+import {
   PromptInput,
   PromptInputAction,
   PromptInputActions,
   PromptInputTextarea,
 } from '@/components/prompt-kit/prompt-input'
 import { Button } from '@/components/ui/button'
-import { AttachmentButton } from '@/components/attachment-button'
 import { AttachmentPreviewList } from '@/components/attachment-preview'
 import { cn } from '@/lib/utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -36,6 +40,8 @@ function ChatComposerComponent({
   wrapperRef,
 }: ChatComposerProps) {
   const [attachments, setAttachments] = useState<Array<AttachmentFile>>([])
+  const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const [isDragActive, setIsDragActive] = useState(false)
   const promptRef = useRef<HTMLTextAreaElement | null>(null)
   const valueRef = useRef('')
   const setValueRef = useRef<((value: string) => void) | null>(null)
@@ -57,11 +63,27 @@ function ChatComposerComponent({
       })
       return []
     })
+    setAttachmentError(null)
     focusPrompt()
   }, [focusPrompt])
-  const handleFileSelect = useCallback((file: AttachmentFile) => {
-    setAttachments((prev) => [...prev, file])
+
+  const appendAttachment = useCallback((file: AttachmentFile) => {
+    setAttachments((prev) => {
+      if (prev.length >= MAX_ATTACHMENTS) {
+        if (file.preview) {
+          URL.revokeObjectURL(file.preview)
+        }
+        setAttachmentError(`You can attach up to ${MAX_ATTACHMENTS} files.`)
+        return prev
+      }
+      setAttachmentError(null)
+      return [...prev, file]
+    })
   }, [])
+
+  const handleFileSelect = useCallback((file: AttachmentFile) => {
+    appendAttachment(file)
+  }, [appendAttachment])
   const handleRemoveAttachment = useCallback((id: string) => {
     setAttachments((prev) => {
       const removed = prev.find((attachment) => attachment.id === id)
@@ -70,7 +92,51 @@ function ChatComposerComponent({
       }
       return prev.filter((attachment) => attachment.id !== id)
     })
+    setAttachmentError(null)
   }, [])
+
+  const attachFiles = useCallback(
+    async (files: Array<File>) => {
+      for (const file of files) {
+        const attachment = await buildAttachmentFile(file)
+        appendAttachment(attachment)
+      }
+    },
+    [appendAttachment],
+  )
+
+  const handlePaste = useCallback(
+    (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      const files = Array.from(event.clipboardData.files)
+      if (files.length === 0) return
+      event.preventDefault()
+      void attachFiles(files)
+    },
+    [attachFiles],
+  )
+
+  const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    setIsDragActive(true)
+  }, [])
+
+  const handleDragLeave = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setIsDragActive(false)
+    }
+  }, [])
+
+  const handleDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (event.dataTransfer.files.length === 0) return
+      event.preventDefault()
+      setIsDragActive(false)
+      const files = Array.from(event.dataTransfer.files)
+      void attachFiles(files)
+    },
+    [attachFiles],
+  )
   const setComposerValue = useCallback(
     (nextValue: string) => {
       if (setValueRef.current) {
@@ -99,6 +165,9 @@ function ChatComposerComponent({
     <div
       className="mx-auto w-full max-w-full px-5 sm:max-w-[768px] sm:min-w-[400px] relative pb-3"
       ref={wrapperRef}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
     >
       <TooltipProvider>
         <PromptInput
@@ -107,14 +176,19 @@ function ChatComposerComponent({
           onSubmit={handleSubmit}
           isLoading={isLoading}
           disabled={disabled}
+          className={cn(isDragActive && 'outline-primary-400 bg-primary-50')}
         >
           <AttachmentPreviewList
             attachments={attachments}
             onRemove={handleRemoveAttachment}
           />
+          {attachmentError ? (
+            <p className="px-4 text-xs text-red-600 text-pretty">{attachmentError}</p>
+          ) : null}
           <PromptInputTextarea
             placeholder="Type a message…"
             inputRef={promptRef}
+            onPaste={handlePaste}
           />
           <PromptInputActions className="justify-end px-3">
             <div className="flex items-center gap-2 min-h-8 flex-nowrap">

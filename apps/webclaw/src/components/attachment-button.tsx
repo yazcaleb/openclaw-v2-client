@@ -7,8 +7,8 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-/** Maximum file size before compression (10MB) */
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+export const MAX_FILE_SIZE = 25 * 1024 * 1024
+export const MAX_ATTACHMENTS = 5
 
 /** Maximum dimension (width or height) for resized images */
 const MAX_IMAGE_DIMENSION = 1280
@@ -22,7 +22,6 @@ const IMAGE_QUALITY = 0.75
  */
 const TARGET_IMAGE_SIZE = 300 * 1024
 
-/** Supported image MIME types */
 const ACCEPTED_IMAGE_TYPES = [
   'image/png',
   'image/jpeg',
@@ -30,24 +29,29 @@ const ACCEPTED_IMAGE_TYPES = [
   'image/webp',
 ]
 
-/** File extensions accepted by the file input */
-const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp'
+const ACCEPTED_DOCUMENT_TYPES = [
+  'application/pdf',
+  'text/plain',
+  'text/markdown',
+  'application/json',
+]
+
+const ACCEPTED_MEDIA_PREFIXES = ['audio/', 'video/']
+
+const ACCEPTED_EXTENSIONS =
+  '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.json,.mp3,.wav,.m4a,.ogg,.mp4,.mov,.webm'
+
+type AttachmentType = 'image' | 'document' | 'audio' | 'video'
 
 /**
  * Represents an image attachment ready to be sent with a message.
  */
 export type AttachmentFile = {
-  /** Unique identifier for the attachment */
   id: string
-  /** Original file reference */
   file: File
-  /** Object URL for image preview */
   preview: string | null
-  /** Attachment type (always 'image') */
-  type: 'image'
-  /** Base64-encoded image content (without data URL prefix) */
+  type: AttachmentType
   base64: string | null
-  /** Error message if processing failed */
   error?: string
 }
 
@@ -57,9 +61,6 @@ type AttachmentButtonProps = {
   buttonProps?: React.ComponentProps<typeof Button>
 }
 
-/**
- * Checks if Canvas API is available in the current environment.
- */
 function isCanvasSupported(): boolean {
   if (typeof document === 'undefined') return false
   try {
@@ -70,17 +71,6 @@ function isCanvasSupported(): boolean {
   }
 }
 
-/**
- * Compresses and resizes an image using the Canvas API.
- *
- * - Resizes images larger than MAX_IMAGE_DIMENSION
- * - Converts to JPEG (except PNG which may have transparency)
- * - Progressively reduces quality until under TARGET_IMAGE_SIZE
- *
- * @param file - Image file to compress
- * @returns Base64-encoded compressed image (without data URL prefix)
- * @throws Error if canvas is unavailable or image fails to load
- */
 async function compressImage(file: File): Promise<string> {
   if (!isCanvasSupported()) {
     throw new Error('Image compression not available in this browser')
@@ -96,7 +86,6 @@ async function compressImage(file: File): Promise<string> {
 
     img.onload = () => {
       try {
-        // Calculate new dimensions maintaining aspect ratio
         let width = img.width
         let height = img.height
 
@@ -110,7 +99,6 @@ async function compressImage(file: File): Promise<string> {
           }
         }
 
-        // Create canvas and draw resized image
         const canvas = document.createElement('canvas')
         canvas.width = width
         canvas.height = height
@@ -124,12 +112,10 @@ async function compressImage(file: File): Promise<string> {
 
         ctx.drawImage(img, 0, 0, width, height)
 
-        // Use PNG for images that might have transparency, JPEG otherwise
         const outputType =
           file.type === 'image/png' ? 'image/png' : 'image/jpeg'
         let quality = IMAGE_QUALITY
 
-        // Progressive quality reduction for JPEG
         let dataUrl = canvas.toDataURL(outputType, quality)
 
         if (outputType === 'image/jpeg') {
@@ -140,7 +126,6 @@ async function compressImage(file: File): Promise<string> {
           }
         }
 
-        // Extract base64 from data URL
         const base64 = dataUrl.split(',')[1]
         if (!base64) {
           cleanup()
@@ -167,22 +152,95 @@ async function compressImage(file: File): Promise<string> {
   })
 }
 
-/**
- * Checks if a file is a supported image type.
- */
-function isAcceptedImage(file: File): boolean {
-  return ACCEPTED_IMAGE_TYPES.includes(file.type)
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : ''
+      const base64 = result.includes(',') ? result.split(',')[1] : ''
+      if (!base64) {
+        reject(new Error('Failed to encode file'))
+        return
+      }
+      resolve(base64)
+    }
+    reader.onerror = () => {
+      reject(new Error('Failed to read file'))
+    }
+    reader.readAsDataURL(file)
+  })
 }
 
-/**
- * Button component for attaching images to messages.
- *
- * Features:
- * - Accepts PNG, JPG, GIF, WebP images
- * - Automatically compresses and resizes large images
- * - Generates preview URLs for selected images
- * - Handles errors gracefully with user-friendly messages
- */
+function inferAttachmentType(file: File): AttachmentType {
+  const mimeType = file.type.toLowerCase()
+  if (ACCEPTED_IMAGE_TYPES.includes(mimeType)) return 'image'
+  if (mimeType.startsWith('audio/')) return 'audio'
+  if (mimeType.startsWith('video/')) return 'video'
+  return 'document'
+}
+
+function isAcceptedFile(file: File): boolean {
+  const mimeType = file.type.toLowerCase()
+  if (ACCEPTED_IMAGE_TYPES.includes(mimeType)) return true
+  if (ACCEPTED_DOCUMENT_TYPES.includes(mimeType)) return true
+  if (ACCEPTED_MEDIA_PREFIXES.some((prefix) => mimeType.startsWith(prefix))) {
+    return true
+  }
+  return false
+}
+
+export async function buildAttachmentFile(file: File): Promise<AttachmentFile> {
+  const id = crypto.randomUUID()
+  const attachmentType = inferAttachmentType(file)
+
+  if (!isAcceptedFile(file)) {
+    return {
+      id,
+      file,
+      preview: null,
+      type: attachmentType,
+      base64: null,
+      error: 'Unsupported file type for attachments.',
+    }
+  }
+
+  if (file.size > MAX_FILE_SIZE) {
+    return {
+      id,
+      file,
+      preview: null,
+      type: attachmentType,
+      base64: null,
+      error: 'File is too large. Maximum size is 25MB.',
+    }
+  }
+
+  try {
+    const base64 =
+      attachmentType === 'image'
+        ? await compressImage(file)
+        : await readFileAsBase64(file)
+    const preview = attachmentType === 'image' ? URL.createObjectURL(file) : null
+
+    return {
+      id,
+      file,
+      preview,
+      type: attachmentType,
+      base64,
+    }
+  } catch (err) {
+    return {
+      id,
+      file,
+      preview: null,
+      type: attachmentType,
+      base64: null,
+      error: err instanceof Error ? err.message : 'Failed to process file',
+    }
+  }
+}
+
 export function AttachmentButton({
   onFileSelect,
   disabled = false,
@@ -196,61 +254,12 @@ export function AttachmentButton({
 
   const handleFileChange = useCallback(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0]
-      if (!file) return
-
-      // Reset input to allow selecting the same file again
+      const files = Array.from(event.target.files ?? [])
       event.target.value = ''
 
-      const id = crypto.randomUUID()
-
-      // Validate file type
-      if (!isAcceptedImage(file)) {
-        onFileSelect({
-          id,
-          file,
-          preview: null,
-          type: 'image',
-          base64: null,
-          error:
-            'Unsupported file type. Please use PNG, JPG, GIF, or WebP images.',
-        })
-        return
-      }
-
-      // Validate file size
-      if (file.size > MAX_FILE_SIZE) {
-        onFileSelect({
-          id,
-          file,
-          preview: null,
-          type: 'image',
-          base64: null,
-          error: 'Image is too large. Maximum size is 10MB.',
-        })
-        return
-      }
-
-      try {
-        const base64 = await compressImage(file)
-        const preview = URL.createObjectURL(file)
-
-        onFileSelect({
-          id,
-          file,
-          preview,
-          type: 'image',
-          base64,
-        })
-      } catch (err) {
-        onFileSelect({
-          id,
-          file,
-          preview: null,
-          type: 'image',
-          base64: null,
-          error: err instanceof Error ? err.message : 'Failed to process image',
-        })
+      for (const file of files) {
+        const attachment = await buildAttachmentFile(file)
+        onFileSelect(attachment)
       }
     },
     [onFileSelect],
@@ -261,6 +270,7 @@ export function AttachmentButton({
       <input
         ref={inputRef}
         type="file"
+        multiple
         accept={ACCEPTED_EXTENSIONS}
         onChange={handleFileChange}
         className="hidden"
@@ -275,7 +285,7 @@ export function AttachmentButton({
         }}
         disabled={disabled || buttonProps?.disabled}
         className={cn('rounded-full', buttonProps?.className)}
-        aria-label="Attach image"
+        aria-label="Attach file"
         type={buttonProps?.type ?? 'button'}
         {...buttonProps}
       >

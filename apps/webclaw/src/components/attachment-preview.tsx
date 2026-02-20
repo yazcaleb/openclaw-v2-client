@@ -29,6 +29,13 @@ function getFileExtension(filename: string): string {
   return parts.length > 1 ? parts.pop()?.toUpperCase() || '' : ''
 }
 
+function attachmentTypeLabel(type: AttachmentFile['type']): string {
+  if (type === 'audio') return 'AUDIO'
+  if (type === 'video') return 'VIDEO'
+  if (type === 'document') return 'DOC'
+  return 'IMG'
+}
+
 export function AttachmentPreview({
   attachment,
   onRemove,
@@ -75,6 +82,7 @@ export function AttachmentPreview({
                 <p className="text-[9px] text-red-600">{attachment.error}</p>
               ) : (
                 <p className="text-[9px] text-primary-500">
+                  {attachmentTypeLabel(attachment.type)} •{' '}
                   {getFileExtension(attachment.file.name)} •{' '}
                   {formatFileSize(attachment.file.size)}
                 </p>
@@ -108,7 +116,7 @@ export function AttachmentPreview({
               <div className="flex items-center gap-2 text-xs text-primary-600">
                 <HugeiconsIcon icon={File01Icon} size={20} />
                 <span className="tabular-nums">
-                  {getFileExtension(attachment.file.name) || 'FILE'}
+                  {attachmentTypeLabel(attachment.type)}
                 </span>
               </div>
             </div>
