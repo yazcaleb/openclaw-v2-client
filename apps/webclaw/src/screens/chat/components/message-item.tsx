@@ -21,6 +21,7 @@ type MessageItemProps = {
   message: GatewayMessage
   toolResultsByCallId?: Map<string, GatewayMessage>
   forceActionsVisible?: boolean
+  onRetry?: (clientId: string) => void
   wrapperRef?: React.RefObject<HTMLDivElement | null>
   wrapperClassName?: string
   wrapperScrollMarginTop?: number
@@ -241,6 +242,7 @@ function MessageItemComponent({
   message,
   toolResultsByCallId,
   forceActionsVisible = false,
+  onRetry,
   wrapperRef,
   wrapperClassName,
   wrapperScrollMarginTop,
@@ -253,6 +255,15 @@ function MessageItemComponent({
   const isToolResult = role === 'toolResult'
   const isAssistant = role === 'assistant'
   const timestamp = getMessageTimestamp(message)
+  const status =
+    typeof (message as { status?: unknown }).status === 'string'
+      ? (message as { status?: string }).status
+      : ''
+  const messageClientIdCandidate = (message as { clientId?: unknown }).clientId
+  const messageClientId =
+    typeof messageClientIdCandidate === 'string' ? messageClientIdCandidate : ''
+  const isFailedUserMessage =
+    isUser && status === 'error' && messageClientId.trim().length > 0
   const standaloneToolPart = isToolResult
     ? mapStandaloneToolResultToToolPart(message)
     : null
@@ -320,14 +331,22 @@ function MessageItemComponent({
         </div>
       )}
       {isUser && (
-        <Message className="flex-row-reverse">
-          <MessageContent
-            markdown={false}
-            className={cn('text-primary-900', 'bg-primary-100 px-4 py-2.5 max-w-[85%]')}
-          >
-            {text}
-          </MessageContent>
-        </Message>
+        <>
+          <Message className="flex-row-reverse">
+            <MessageContent
+              markdown={false}
+              className={cn(
+                'text-primary-900 bg-primary-100 px-4 py-2.5 max-w-[85%]',
+                status === 'error' && 'border border-red-300 bg-red-50',
+              )}
+            >
+              {text}
+            </MessageContent>
+          </Message>
+          {status === 'error' ? (
+            <div className="text-xs text-red-600 tabular-nums">Failed to send</div>
+          ) : null}
+        </>
       )}
 
       {isToolResult && settings.showToolMessages && standaloneToolPart && (
@@ -353,6 +372,14 @@ function MessageItemComponent({
           timestamp={timestamp}
           align="end"
           forceVisible={forceActionsVisible}
+          showRetry={isFailedUserMessage}
+          onRetry={
+            isFailedUserMessage && onRetry
+              ? () => {
+                  onRetry(messageClientId)
+                }
+              : undefined
+          }
         />
       )}
     </div>

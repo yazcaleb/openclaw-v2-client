@@ -9,16 +9,16 @@ export type PendingSendPayload = {
   attachments?: Array<AttachmentFile>
 }
 
-let pendingSend: PendingSendPayload | null = null
+let pendingSendQueue: Array<PendingSendPayload> = []
 let pendingGeneration = false
 let recentSession: { friendlyId: string; at: number } | null = null
 
 export function stashPendingSend(payload: PendingSendPayload) {
-  pendingSend = payload
+  pendingSendQueue.push(payload)
 }
 
 export function hasPendingSend() {
-  return pendingSend !== null
+  return pendingSendQueue.length > 0
 }
 
 export function setPendingGeneration(value: boolean) {
@@ -30,7 +30,7 @@ export function hasPendingGeneration() {
 }
 
 export function resetPendingSend() {
-  pendingSend = null
+  pendingSendQueue = []
   pendingGeneration = false
 }
 
@@ -38,13 +38,18 @@ export function clearPendingSendForSession(
   sessionKey: string,
   friendlyId: string,
 ) {
-  if (!pendingSend) return
-  if (sessionKey && pendingSend.sessionKey === sessionKey) {
-    resetPendingSend()
-    return
-  }
-  if (friendlyId && pendingSend.friendlyId === friendlyId) {
-    resetPendingSend()
+  pendingSendQueue = pendingSendQueue.filter((pendingSend) => {
+    if (sessionKey && pendingSend.sessionKey === sessionKey) {
+      return false
+    }
+    if (friendlyId && pendingSend.friendlyId === friendlyId) {
+      return false
+    }
+    return true
+  })
+
+  if (pendingSendQueue.length === 0) {
+    pendingGeneration = false
   }
 }
 
@@ -63,16 +68,18 @@ export function consumePendingSend(
   sessionKey: string,
   friendlyId?: string,
 ): PendingSendPayload | null {
-  if (!pendingSend) return null
-  if (sessionKey && pendingSend.sessionKey === sessionKey) {
-    const payload = pendingSend
-    pendingSend = null
-    return payload
-  }
-  if (friendlyId && pendingSend.friendlyId === friendlyId) {
-    const payload = pendingSend
-    pendingSend = null
-    return payload
-  }
-  return null
+  const index = pendingSendQueue.findIndex((pendingSend) => {
+    if (sessionKey && pendingSend.sessionKey === sessionKey) {
+      return true
+    }
+    if (friendlyId && pendingSend.friendlyId === friendlyId) {
+      return true
+    }
+    return false
+  })
+
+  if (index < 0) return null
+
+  const [payload] = pendingSendQueue.splice(index, 1)
+  return payload
 }

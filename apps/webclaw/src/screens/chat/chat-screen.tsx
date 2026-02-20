@@ -47,6 +47,13 @@ import { useExport } from '@/hooks/use-export'
 import { useChatSettings } from '@/hooks/use-chat-settings'
 import { useNetworkStatus } from '@/hooks/use-network-status'
 import { cn } from '@/lib/utils'
+import {
+  getSendQueueItem,
+  markSendQueueFailed,
+  markSendQueuePending,
+  removeSendQueueItem,
+  upsertSendQueueItem,
+} from '@/lib/send-queue'
 
 type ChatScreenProps = {
   activeFriendlyId: string
@@ -56,6 +63,11 @@ type ChatScreenProps = {
     friendlyId: string
   }) => void
   forcedSessionKey?: string
+}
+
+type SendAttachment = {
+  mimeType: string
+  content: string
 }
 
 export function ChatScreen({
@@ -247,6 +259,11 @@ export function ChatScreen({
     body: string,
     skipOptimistic = false,
     attachments?: Array<AttachmentFile>,
+    retryPayload?: {
+      clientId: string
+      idempotencyKey: string
+      attachments?: Array<SendAttachment>
+    },
   ) {
     let optimisticClientId = ''
     if (!skipOptimistic) {
@@ -269,15 +286,37 @@ export function ChatScreen({
       )
     }
 
+    const idempotencyKey = retryPayload?.idempotencyKey || crypto.randomUUID()
+
     setPendingGeneration(true)
     setSending(true)
     setWaitingForResponse(true)
     setPinToTop(true)
 
-    const attachmentsPayload = attachments?.map((a) => ({
-      mimeType: a.file.type,
-      content: a.base64,
-    }))
+    const attachmentsPayload =
+      retryPayload?.attachments ||
+      attachments
+        ?.filter((attachment) => attachment.base64)
+        .map((attachment) => ({
+          mimeType: attachment.file.type,
+          content: String(attachment.base64),
+        }))
+
+    const queueClientId = retryPayload?.clientId || optimisticClientId
+    if (queueClientId) {
+      upsertSendQueueItem({
+        clientId: queueClientId,
+        sessionKey,
+        friendlyId,
+        message: body,
+        thinking: settings.thinkingLevel,
+        idempotencyKey,
+        attachments: attachmentsPayload,
+        status: 'pending',
+        attempts: 0,
+        updatedAt: Date.now(),
+      })
+    }
 
     fetch('/api/send', {
       method: 'POST',
@@ -287,7 +326,7 @@ export function ChatScreen({
         friendlyId,
         message: body,
         thinking: settings.thinkingLevel,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey,
         attachments: attachmentsPayload,
       }),
     })
@@ -301,6 +340,9 @@ export function ChatScreen({
           payload.runId.trim().length > 0
         ) {
           startRun(payload.runId.trim())
+        }
+        if (queueClientId) {
+          removeSendQueueItem(queueClientId)
         }
         refreshHistory()
       })
@@ -321,6 +363,9 @@ export function ChatScreen({
             },
           )
         }
+        if (queueClientId) {
+          markSendQueueFailed(queueClientId, messageText)
+        }
         setPendingGeneration(false)
         setWaitingForResponse(false)
         setPinToTop(false)
@@ -329,6 +374,38 @@ export function ChatScreen({
         setSending(false)
       })
   }
+
+  const retryMessage = useCallback(
+    (clientId: string) => {
+      const queueItem = getSendQueueItem(clientId)
+      if (!queueItem) return
+
+      markSendQueuePending(clientId)
+      updateHistoryMessageByClientId(
+        queryClient,
+        queueItem.friendlyId,
+        queueItem.sessionKey,
+        clientId,
+        function markRetrying(message) {
+          return { ...message, status: 'sending' }
+        },
+      )
+
+      sendMessage(
+        queueItem.sessionKey,
+        queueItem.friendlyId,
+        queueItem.message,
+        true,
+        undefined,
+        {
+          clientId,
+          idempotencyKey: queueItem.idempotencyKey,
+          attachments: queueItem.attachments,
+        },
+      )
+    },
+    [queryClient, sendMessage],
+  )
 
   const createSessionForMessage = useCallback(async () => {
     setCreatingSession(true)
@@ -635,6 +712,7 @@ export function ChatScreen({
                 pinGroupMinHeight={pinGroupMinHeight}
                 headerHeight={headerHeight}
                 contentStyle={stableContentStyle}
+                onRetryMessage={retryMessage}
               />
               <ChatComposer
                 onSubmit={send}

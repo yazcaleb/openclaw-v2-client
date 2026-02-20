@@ -23,6 +23,7 @@ type ChatMessageListProps = {
   pinGroupMinHeight: number
   headerHeight: number
   contentStyle?: React.CSSProperties
+  onRetryMessage?: (clientId: string) => void
 }
 
 function ChatMessageListComponent({
@@ -38,6 +39,7 @@ function ChatMessageListComponent({
   pinGroupMinHeight,
   headerHeight,
   contentStyle,
+  onRetryMessage,
 }: ChatMessageListProps) {
   const { settings } = useChatSettings()
   const anchorRef = useRef<HTMLDivElement | null>(null)
@@ -160,6 +162,7 @@ function ChatMessageListComponent({
                       hasToolCalls ? toolResultsByCallId : undefined
                     }
                     forceActionsVisible={forceActionsVisible}
+                    onRetry={onRetryMessage}
                   />
                 )
               })}
@@ -197,6 +200,7 @@ function ChatMessageListComponent({
                         hasToolCalls ? toolResultsByCallId : undefined
                       }
                       forceActionsVisible={forceActionsVisible}
+                      onRetry={onRetryMessage}
                       wrapperRef={wrapperRef}
                       wrapperClassName={wrapperClassName}
                       wrapperScrollMarginTop={wrapperScrollMarginTop}
@@ -228,6 +232,7 @@ function ChatMessageListComponent({
                   hasToolCalls ? toolResultsByCallId : undefined
                 }
                 forceActionsVisible={forceActionsVisible}
+                onRetry={onRetryMessage}
               />
             )
           })
@@ -257,7 +262,8 @@ function areChatMessageListEqual(
     prev.pinToTop === next.pinToTop &&
     prev.pinGroupMinHeight === next.pinGroupMinHeight &&
     prev.headerHeight === next.headerHeight &&
-    prev.contentStyle === next.contentStyle
+    prev.contentStyle === next.contentStyle &&
+    prev.onRetryMessage === next.onRetryMessage
   )
 }
 

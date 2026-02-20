@@ -15,6 +15,8 @@ type MessageActionsBarProps = {
   align: 'start' | 'end'
   timestamp: number
   forceVisible?: boolean
+  showRetry?: boolean
+  onRetry?: () => void
 }
 
 export function MessageActionsBar({
@@ -22,6 +24,8 @@ export function MessageActionsBar({
   align,
   timestamp,
   forceVisible = false,
+  showRetry = false,
+  onRetry,
 }: MessageActionsBarProps) {
   const [copied, setCopied] = useState(false)
 
@@ -45,6 +49,15 @@ export function MessageActionsBar({
         positionClass,
       )}
     >
+      {showRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded border border-primary-300 bg-primary-50 px-2 py-0.5 text-[11px] text-primary-800 hover:bg-primary-100"
+        >
+          Retry
+        </button>
+      ) : null}
       <TooltipProvider>
         <TooltipRoot>
           <TooltipTrigger
