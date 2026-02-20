@@ -45,6 +45,7 @@ type ChatSidebarProps = {
     | 'reconnecting'
   gatewayConnectionError?: string | null
   onRetryGatewayConnection?: () => void
+  gatewayUrl?: string | null
 }
 
 function ChatSidebarComponent({
@@ -59,6 +60,7 @@ function ChatSidebarComponent({
   gatewayConnectionState,
   gatewayConnectionError,
   onRetryGatewayConnection,
+  gatewayUrl,
 }: ChatSidebarProps) {
   const {
     settingsOpen,
@@ -369,6 +371,7 @@ function ChatSidebarComponent({
         connectionState={gatewayConnectionState}
         connectionError={gatewayConnectionError}
         onRetryConnection={onRetryGatewayConnection}
+        gatewayUrl={gatewayUrl}
       />
 
       <SessionRenameDialog
@@ -420,6 +423,7 @@ function areSidebarPropsEqual(
     return false
   if (prevProps.gatewayConnectionError !== nextProps.gatewayConnectionError)
     return false
+  if (prevProps.gatewayUrl !== nextProps.gatewayUrl) return false
   if (
     prevProps.onRetryGatewayConnection !== nextProps.onRetryGatewayConnection
   )

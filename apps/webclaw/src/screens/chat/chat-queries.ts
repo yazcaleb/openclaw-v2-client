@@ -10,6 +10,9 @@ import type {
 type GatewayStatusResponse = {
   ok: boolean
   error?: string
+  category?: 'auth' | 'network' | 'timeout' | 'config' | 'unknown'
+  pairingRequired?: boolean
+  url?: string
 }
 
 export const chatQueryKeys = {
@@ -44,8 +47,17 @@ export async function fetchGatewayStatus(): Promise<GatewayStatusResponse> {
 
   try {
     const res = await fetch('/api/ping', { signal: controller.signal })
-    if (!res.ok) throw new Error(await readError(res))
-    return (await res.json()) as GatewayStatusResponse
+    const data = (await res.json().catch(() => ({}))) as GatewayStatusResponse
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data.error || (await readError(res)),
+        category: data.category,
+        pairingRequired: data.pairingRequired,
+        url: data.url,
+      }
+    }
+    return data
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Gateway check timed out')

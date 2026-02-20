@@ -153,6 +153,10 @@ export function ChatScreen({
       : gatewayStatusQuery.data && !gatewayStatusQuery.data.ok
         ? gatewayStatusQuery.data.error || 'Gateway unavailable'
         : null
+  const gatewayUrl =
+    typeof gatewayStatusQuery.data?.url === 'string'
+      ? gatewayStatusQuery.data.url
+      : null
   const gatewayConnectionState: 'checking' | 'connected' | 'error' | 'offline' | 'reconnecting' =
     !isOnline
       ? 'offline'
@@ -662,6 +666,7 @@ export function ChatScreen({
       gatewayConnectionState={gatewayConnectionState}
       gatewayConnectionError={gatewayStatusError}
       onRetryGatewayConnection={handleGatewayRefetch}
+      gatewayUrl={gatewayUrl}
     />
   )
 

@@ -66,6 +66,7 @@ type SettingsDialogProps = {
   connectionState?: 'checking' | 'connected' | 'error' | 'offline' | 'reconnecting'
   connectionError?: string | null
   onRetryConnection?: () => void
+  gatewayUrl?: string | null
 }
 
 export function SettingsDialog({
@@ -75,6 +76,7 @@ export function SettingsDialog({
   connectionState = 'checking',
   connectionError,
   onRetryConnection,
+  gatewayUrl,
 }: SettingsDialogProps) {
   const { settings, updateSettings } = useChatSettings()
   const { canInstall, install, isInstalled } = usePwaInstall()
@@ -158,6 +160,11 @@ export function SettingsDialog({
             </SettingsRow>
             {connectionError ? (
               <div className="text-xs text-red-600 text-pretty">{connectionError}</div>
+            ) : null}
+            {gatewayUrl ? (
+              <div className="text-xs text-primary-600 text-pretty tabular-nums">
+                {gatewayUrl}
+              </div>
             ) : null}
             {onRetryConnection ? (
               <div>
