@@ -1,5 +1,6 @@
 import type { GatewayMessage } from './types'
 import type { AttachmentFile } from '@/components/attachment-button'
+import { createUiMessageId } from '@/lib/ai-sdk'
 
 type OptimisticMessagePayload = {
   clientId: string
@@ -11,7 +12,7 @@ export function createOptimisticMessage(
   body: string,
   attachments?: Array<AttachmentFile>,
 ): OptimisticMessagePayload {
-  const clientId = crypto.randomUUID()
+  const clientId = createUiMessageId()
   const optimisticId = `opt-${clientId}`
   const timestamp = Date.now()
 
